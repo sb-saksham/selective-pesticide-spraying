@@ -1,0 +1,72 @@
+# configs/smoke.yaml — fast end-to-end smoke on THIS laptop with SYNTHETIC data.
+# Numbers produced here are synthetic-smoke ('not proof', Tier-2) — never accuracy
+# evidence. Used to prove the full DAG runs (train->eval->export->validate->live).
+
+prereqs_confirmed: true            # smoke uses synthetic data; no licenses/creds needed
+os: "wsl2"
+hardware: {gpu: "rtx_4070_laptop_8gb", vram_gb: 8, ram_gb: 16, cpus: 19}
+
+work_dir: ./runs_smoke
+min_disk_gb: 5                     # relaxed for the smoke run
+min_ram_gb: 7                     # WSL2 default caps RAM ~50% of host; raise via .wslconfig for the real 16GB run
+min_vram_free_gb: 6.0
+allow_download: true
+seed: 1337
+
+model:
+  detector: {arch: "yolo_current", size: "n", weights: "yolov8n.pt"}  # nano for speed
+  imgsz: 640
+  num_classes: 10
+  fusion_stem: {rgb: 3, thermal: 1, ms_bands: 6, modality_dropout: 0.5}
+  heads: {detection: true, stress: true, stress_every_n: 3, segmentation: false}
+
+train:
+  epochs: 40                       # smoke: enough for nano to learn the easy synthetic blobs
+  batch: 16
+  workers: 8
+  freeze_layers: 0
+  resume: true
+  save_period: -1
+  patience: 100
+
+data:
+  partial_label_policy: "ignore_unlabeled"
+  split_by: "plot"
+  manual_stage_dir: ./data/manual_stage
+  root: ./data_smoke
+  yaml: ./data_smoke/dataset/agrivision.yaml
+  synthetic_plots: 12
+  synthetic_per_plot: 16
+  class_names:
+    0: weed
+    1: leaf_blight
+    2: leaf_rust
+    3: powdery_mildew
+    4: aphid_infestation
+    5: caterpillar_damage
+    6: bacterial_spot
+    7: nutrient_deficiency
+    8: water_stress
+    9: mechanical_damage
+  non_pesticide_classes: [7, 8, 9]
+
+deploy:
+  trt_precision: fp16
+  target_fps: 30
+  confidence_tau: 0.25            # spray-decision threshold
+  predict_conf: 0.05             # detector presence floor (surface borderline -> abstain)
+  presence_floor: 0.05           # below this, no detection -> derived healthy
+  abstain_on_low_confidence: true
+  engine: ./exports/agrivision_fp16.engine
+  bench_n: 100
+
+live:
+  max_reconnect: 5
+  gps_cell_m: 2.0
+  debounce_frames: 3
+
+safety:
+  fpr_ceiling: 0.01
+  fnr_ceiling: 0.10
+  stress_score_tau: 0.6
+  ood_attenuation: 0.5

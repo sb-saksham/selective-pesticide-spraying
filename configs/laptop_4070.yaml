@@ -1,0 +1,70 @@
+# configs/laptop_4070.yaml
+# AgriVision Pro v3.1 — build + test target config.
+# State your actual OS here (affects camera backends + GStreamer).
+
+prereqs_confirmed: false          # set true ONLY after PREREQUISITES.md is satisfied (one-time human gate)
+os: "wsl2"                        # linux | wsl2 | windows
+hardware: {gpu: "rtx_4070_laptop_8gb", vram_gb: 8, ram_gb: 16, cpus: 19}
+
+work_dir: ./runs
+min_disk_gb: 80
+min_ram_gb: 15                    # NOTE: WSL2 defaults to ~50% of host RAM; set memory=14GB+ in
+                                  # %UserProfile%\.wslconfig and `wsl --shutdown` to expose the full 16GB.
+min_vram_free_gb: 6.5
+allow_download: true
+seed: 1337
+
+model:
+  detector: {arch: "yolo_current", size: "s", weights: "yolov8s.pt"}
+  imgsz: 640
+  num_classes: 10               # problem classes 0-9; healthy is DERIVED in the agent
+  fusion_stem: {rgb: 3, thermal: 1, ms_bands: 6, modality_dropout: 0.5}
+  heads: {detection: true, stress: true, stress_every_n: 3, segmentation: false}
+
+train:
+  epochs: 100
+  batch: 8                      # auto-halves down the OOM ladder
+  workers: 10
+  freeze_layers: 10
+  resume: true
+  save_period: -1               # NO per-epoch file pileup; last.pt+best.pt refreshed each epoch
+  patience: 30
+
+data:
+  partial_label_policy: "ignore_unlabeled"   # ignore_unlabeled | specialist_ensemble
+  split_by: "plot"
+  manual_stage_dir: ./data/manual_stage
+  root: ./data
+  yaml: ./data/agrivision.yaml
+  # Class names for the 10 problem classes (0-9). 7/8/9 -> non-pesticide paths.
+  class_names:
+    0: weed
+    1: leaf_blight
+    2: leaf_rust
+    3: powdery_mildew
+    4: aphid_infestation
+    5: caterpillar_damage
+    6: bacterial_spot
+    7: nutrient_deficiency      # -> fertilizer path (non-pesticide)
+    8: water_stress             # -> irrigation path (non-pesticide)
+    9: mechanical_damage        # -> flag-only (non-pesticide)
+  # classes whose remedy is NOT a pesticide spray
+  non_pesticide_classes: [7, 8, 9]
+
+deploy:
+  trt_precision: fp16
+  target_fps: 30                # HARD FLOOR — Tier-5 inference-only gate
+  confidence_tau: 0.5
+  abstain_on_low_confidence: true
+  engine: ./exports/agrivision_fp16.engine
+
+live:
+  max_reconnect: 5              # RTSP backoff attempts
+  gps_cell_m: 2.0              # debounce cell size (meters)
+  debounce_frames: 3          # consecutive candidate frames before a cell decision sticks
+
+safety:
+  fpr_ceiling: 0.01             # PROVISIONAL — blocks production, not dev (spray-on-healthy)
+  fnr_ceiling: 0.10             # PROVISIONAL — replace from agronomic/regulatory consult (missed infestation)
+  stress_score_tau: 0.6        # StressScore below this is not actionable on its own
+  ood_attenuation: 0.5         # confidence multiplier when a modality is missing / proxy-derived

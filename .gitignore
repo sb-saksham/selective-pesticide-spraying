@@ -1,0 +1,29 @@
+# uv / python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.uv/
+uv.lock.bak
+
+# project artifacts
+runs/
+runs_smoke/
+data_smoke/
+exports/
+data/*
+!data/manual_stage/
+data/manual_stage/*
+!data/manual_stage/.gitkeep
+samples/*.mp4
+*.engine
+*.onnx
+*.pt
+!**/weights/.gitkeep
+
+# tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+mlruns/
+*.log
