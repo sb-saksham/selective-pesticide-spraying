@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  # CPU lane — lint + model-free unit/safety tiers (Tier-0/1/2/6/7/8 + core).
+  cpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+      - name: Sync (CPU torch is fine for these tiers)
+        run: uv sync --extra dev
+      - name: Lint
+        run: uv run ruff check src evals tests
+      - name: Model-free tiers (no GPU, no trained weights)
+        run: >
+          uv run pytest tests
+          evals/tier0_unit evals/tier1_datasets evals/tier2_smoke
+          evals/tier6_safety evals/tier7_ablation evals/tier8_realdata -q
+
+  # GPU lane — self-hosted on the 4070 laptop. Runs the merge-blocking gates:
+  # Tier-5 latency (inference-only >=30 FPS) and the model-in-the-loop safety test.
+  # Requires a runner labelled [self-hosted, gpu] with CUDA + this repo's engine.
+  gpu:
+    runs-on: [self-hosted, gpu]
+    if: ${{ github.event_name == 'push' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+      - name: Sync (+trt if available)
+        run: uv sync --extra dev
+      - name: Tier-5 latency gate (inference-only)
+        run: uv run pytest evals/tier5_latency -q -m gpu
