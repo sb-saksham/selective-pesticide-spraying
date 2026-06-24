@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# AgriVision Pro CLI launcher (§11). Runs the installed console script inside the
+# project's uv environment so `./agrivision ...` works without manual activation.
+set -euo pipefail
+cd "$(dirname "$0")"
+exec uv run agrivision "$@"

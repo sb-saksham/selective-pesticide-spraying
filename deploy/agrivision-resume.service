@@ -1,0 +1,33 @@
+# Optional boot-resume unit (§5.5, C3). Re-launches the resumable pipeline at
+# boot; no-ops once every stage's .done sentinel exists (idempotent).
+#
+# Install (Linux / WSL2 with systemd):
+#   sudo cp deploy/agrivision-resume.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable agrivision-resume.service
+#
+# On native Windows, register the equivalent Task Scheduler task running:
+#   uv run agrivision run --config configs\laptop_4070.yaml --resume
+#
+# Without this unit, "re-run the command after a reboot" is a manual (but safe) step.
+
+[Unit]
+Description=AgriVision Pro resumable pipeline (boot resume)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# EDIT these to your checkout + user:
+WorkingDirectory=/home/kali/mlprojects/selective_pesticide_spraying
+ExecStart=/home/kali/.local/bin/uv run agrivision run --config configs/laptop_4070.yaml --resume
+User=kali
+# Re-exec on transient failure but never loop forever (the OOM ladder + sentinels
+# make repeated runs converge).
+Restart=on-failure
+RestartSec=30
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Install]
+WantedBy=multi-user.target
