@@ -41,7 +41,8 @@ def cmd_live(args) -> int:
 
     cfg = load_config(args.config)
     summary = live(args.source, args.engine or cfg.get("deploy", {}).get("engine"),
-                   cfg, show=args.show, save=args.save, max_frames=args.max_frames)
+                   cfg, show=args.show, save=args.save, max_frames=args.max_frames,
+                   pace=args.pace)
     print(summary)
     return 0
 
@@ -63,6 +64,13 @@ def cmd_bench(args) -> int:
                             floor=cfg.get("deploy", {}).get("target_fps", 30))
     print(r)
     return 0 if r["passed"] else 1
+
+
+def cmd_demo_clip(args) -> int:
+    from .data.demo_clip import make_flyover
+
+    print(make_flyover(args.out, seconds=args.seconds))
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -91,6 +99,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--show", action="store_true")
     p.add_argument("--save", default=None)
     p.add_argument("--max-frames", type=int, default=None, dest="max_frames")
+    p.add_argument("--pace", action="store_true",
+                   help="play a video file at its own frame rate instead of flat out")
     p.set_defaults(func=cmd_live)
 
     p = sub.add_parser("export", help="export TensorRT FP16 engine (or ONNX fallback)")
@@ -103,6 +113,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--n", type=int, default=300)
     p.add_argument("--warmup", type=int, default=50)
     p.set_defaults(func=cmd_bench)
+
+    p = sub.add_parser("demo-clip", help="render the synthetic drone-flyover demo clip")
+    p.add_argument("--out", default="samples/flyover.mp4")
+    p.add_argument("--seconds", type=float, default=40.0)
+    p.set_defaults(func=cmd_demo_clip)
 
     return parser
 

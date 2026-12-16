@@ -56,6 +56,10 @@ class TRTModel:
         # the agent can abstain+flag on borderline detections rather than miss them.
         self.conf = self.cfg.get("deploy", {}).get(
             "predict_conf", min(0.1, self.cfg.get("deploy", {}).get("confidence_tau", 0.25)))
+        # class-agnostic NMS: one box per object, carrying its best class. Per-class NMS
+        # keeps a box for every class hypothesis on the same blob, so a weak pesticide
+        # guess under a confident non-pesticide one (e.g. nutrient) could trigger a spray.
+        self.agnostic_nms = self.cfg.get("deploy", {}).get("agnostic_nms", True)
         self.stress_head = StressHead(self.cfg)
         self.seg_head = SegHead(self.cfg)
         self.stress_every_n = self.cfg.get("model", {}).get("heads", {}).get("stress_every_n", 3)
@@ -66,7 +70,8 @@ class TRTModel:
         """pre: Preprocessed (or anything with .rgb/.imgsz/.modalities_used)."""
         rgb = pre.rgb
         h, w = rgb.shape[:2]
-        res = self.det.predict(rgb, imgsz=self.imgsz, conf=self.conf, verbose=False)[0]
+        res = self.det.predict(rgb, imgsz=self.imgsz, conf=self.conf,
+                               agnostic_nms=self.agnostic_nms, verbose=False)[0]
         dets = decode_ultralytics(res, w, h)
 
         stress = None

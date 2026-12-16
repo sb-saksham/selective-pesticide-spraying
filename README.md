@@ -42,6 +42,19 @@ uv run agrivision run --config configs/laptop_4070.yaml --stages all --resume --
 ./agrivision live --source 0 --engine exports/agrivision_fp16.engine --show
 ```
 
+### Demo: synthetic drone flyover
+
+```bash
+uv run agrivision demo-clip --out samples/flyover.mp4          # 40 s scripted field (synthetic)
+uv run agrivision live --config configs/smoke.yaml \
+    --source samples/flyover.mp4 --show --pace                 # Space = pause, Esc = quit
+```
+
+Each box carries its action (`SPRAY` / `CONFIRMING` / `REVIEW` / `FERTILIZE` / `IRRIGATE` /
+`FLAG`) and the boom strip along the bottom lights the nozzles under every spray target. The run
+ends by printing `vra_spray_cells` — the per-pass map a sprayer would actuate. Any
+`--source` works the same way: a file, a camera index, or an `rtsp://` / `http://` stream.
+
 ## Stage DAG (§5.2)
 
 ```
