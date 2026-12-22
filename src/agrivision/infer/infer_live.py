@@ -46,7 +46,8 @@ def make_writer(save: str, cap):
 
 
 def live(source: str, engine: str, cfg: dict, show: bool = True,
-         save: str | None = None, max_frames: int | None = None) -> dict:
+         save: str | None = None, max_frames: int | None = None,
+         pace: bool = False) -> dict:
     import cv2
 
     model, agent = TRTModel(engine, cfg), SprayAgent(cfg)
@@ -57,9 +58,13 @@ def live(source: str, engine: str, cfg: dict, show: bool = True,
     n = 0
     sprays = 0
     imgsz = cfg.get("model", {}).get("imgsz", 640)
+    # --pace: play a file at its own frame rate (a camera already paces itself)
+    src_fps = cap.get(cv2.CAP_PROP_FPS) or 0.0
+    frame_dt = 1.0 / src_fps if (pace and src_fps > 0) else 0.0
     log.info("live source=%s backend=%s", source, model.backend)
 
     while True:
+        t_frame = time.perf_counter()
         ok, frame = cap.read()
         if not ok:
             if is_stream and misses < cfg.get("live", {}).get("max_reconnect", 5):
@@ -75,17 +80,27 @@ def live(source: str, engine: str, cfg: dict, show: bool = True,
 
         pre = preprocess(frame, modalities={"rgb": frame}, imgsz=imgsz)
         # synthetic GPS cell from frame index so debounce is exercised offline
+        t_inf = time.perf_counter()
         out = model(pre, gps_cell=(n // 30, 0))
+        infer_ms = (time.perf_counter() - t_inf) * 1000
         decision = agent.decide_live(out)  # debounced per GPS cell; 'candidate'
         sprays += int(decision.spray)
-        draw_overlay(frame, out, decision, fps.tick(), modalities_used=pre.modalities_used)
+        draw_overlay(frame, out, decision, fps.tick(), modalities_used=pre.modalities_used,
+                     cfg=cfg, infer_ms=infer_ms)
 
         if writer:
             writer.write(frame)
         if show:
             cv2.imshow("AgriVision", frame)
-            if cv2.waitKey(1) == 27:  # Esc
+            key = cv2.waitKey(1) & 0xFF
+            if key == ord(" "):  # Space pauses; any key resumes, Esc quits
+                key = cv2.waitKey(0) & 0xFF
+            if key == 27:  # Esc
                 break
+        if frame_dt:
+            rest = frame_dt - (time.perf_counter() - t_frame)
+            if rest > 0:
+                time.sleep(rest)
         n += 1
         if max_frames is not None and n >= max_frames:
             break
@@ -98,7 +113,9 @@ def live(source: str, engine: str, cfg: dict, show: bool = True,
     except Exception:
         pass
 
+    # per-pass VRA map: the cells actuation would actually treat (majority vote)
+    spray_cells = sorted(c[0] for c, s in agent.vra_map().items() if s)
     summary = {"frames": n, "spray_candidates": sprays, "backend": model.backend,
-               "end_to_end_fps": round(fps._fps, 1)}
+               "end_to_end_fps": round(fps._fps, 1), "vra_spray_cells": spray_cells}
     log.info("live summary: %s", summary)
     return summary

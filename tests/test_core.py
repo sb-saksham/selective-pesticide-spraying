@@ -109,6 +109,36 @@ def test_dose_below_min_returns_zero():
     assert dose_for(4, 0.0, 0.0) == 0.0  # tiny severity/conf -> below min effective
 
 
+# --- overlay: per-box action + nozzle targeting -----------------------------
+def test_nozzles_on_maps_targets_to_lanes():
+    from agrivision.infer.overlay import nozzles_on
+
+    # 640px frame, 8 lanes of 80px: a box at x 170-230 sits in lane 2 only
+    assert nozzles_on([(170, 230)], 640, 8) == [2]
+    # straddling a lane boundary lights both lanes
+    assert nozzles_on([(150, 170)], 640, 8) == [1, 2]
+    assert nozzles_on([], 640, 8) == []
+
+
+def test_box_action_matches_interlocks():
+    from agrivision.agent.state import Decision
+    from agrivision.infer.overlay import box_action
+    from agrivision.models.heads.det import Detection
+
+    cfg = {"deploy": {"confidence_tau": 0.25}, "data": {"non_pesticide_classes": [7, 8, 9]}}
+    spray = Decision(spray=True, reason="spray_authorized")
+    pending = Decision.no_spray(reason="spray_authorized")  # debounce not yet stuck
+
+    def det(cls, conf):
+        return Detection(cls, conf, 0, 0, 10, 10, 0.1)
+
+    assert box_action(det(0, 0.9), spray, cfg)[0] == "SPRAY"
+    assert box_action(det(0, 0.9), pending, cfg)[0] == "CONFIRMING"
+    assert box_action(det(0, 0.1), spray, cfg)[0] == "REVIEW"      # below tau
+    assert box_action(det(7, 0.9), spray, cfg)[0] == "FERTILIZE"   # never sprayed
+    assert box_action(det(8, 0.9), spray, cfg)[0] == "IRRIGATE"
+
+
 # --- temporal store --------------------------------------------------------
 def test_temporal_store_roundtrip(tmp_path):
     from agrivision.temporal_store.store import Observation, TemporalStore
